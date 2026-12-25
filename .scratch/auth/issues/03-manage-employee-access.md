@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 (Employee login and access by default)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] The reset command asks for a new password in the same way as the create command and applies the same password rules
 - [ ] After a reset, the new password works, the old one does not, and all earlier sessions respond 401
