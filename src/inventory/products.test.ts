@@ -1,20 +1,9 @@
 import request from "supertest";
 import { expect, test } from "vitest";
-import { createApp } from "../app.js";
-import { createEmployee, logIn, sessionOf } from "../auth/auth.test-helper.js";
-import { openDatabase } from "../db/database.js";
-
-/** Returns an agent that sends requests as a logged-in employee. */
-async function setUp() {
-  const { db } = openDatabase(":memory:");
-  await createEmployee(db);
-  const app = createApp(db, { cookieSecure: true });
-  const session = sessionOf(await logIn(app));
-  return request.agent(app).set("Cookie", session);
-}
+import { setUpInventory } from "./inventory.test-helper.js";
 
 test("an employee creates a product", async () => {
-  const agent = await setUp();
+  const { agent } = await setUpInventory();
 
   const response = await agent
     .post("/products")
@@ -32,7 +21,7 @@ test("an employee creates a product", async () => {
 });
 
 test("the name is trimmed, and the SKU is trimmed and stored in upper case", async () => {
-  const agent = await setUp();
+  const { agent } = await setUpInventory();
 
   const response = await agent
     .post("/products")
@@ -43,7 +32,7 @@ test("the name is trimmed, and the SKU is trimmed and stored in upper case", asy
 });
 
 test("names and SKUs of the maximum length and every unit are accepted", async () => {
-  const agent = await setUp();
+  const { agent } = await setUpInventory();
 
   for (const [index, unit] of ["pcs", "kg", "l", "m"].entries()) {
     const response = await agent.post("/products").send({
@@ -58,7 +47,7 @@ test("names and SKUs of the maximum length and every unit are accepted", async (
 });
 
 test("a product with invalid fields is refused", async () => {
-  const agent = await setUp();
+  const { agent } = await setUpInventory();
   const valid = { name: "Цвях", sku: "NAIL", unit: "kg" };
 
   for (const invalid of [
@@ -92,7 +81,7 @@ test("a product with invalid fields is refused", async () => {
 });
 
 test("a body that is not a JSON object is refused", async () => {
-  const agent = await setUp();
+  const { agent } = await setUpInventory();
 
   for (const body of ["", "{", "[]"]) {
     const response = await agent
@@ -105,7 +94,7 @@ test("a body that is not a JSON object is refused", async () => {
 });
 
 test("a SKU that another product has is refused in any letter case", async () => {
-  const agent = await setUp();
+  const { agent } = await setUpInventory();
   await agent
     .post("/products")
     .send({ name: "Цвях", sku: "ab-1", unit: "kg" })
@@ -126,7 +115,7 @@ test("a SKU that another product has is refused in any letter case", async () =>
 });
 
 test("an employee opens one product", async () => {
-  const agent = await setUp();
+  const { agent } = await setUpInventory();
   await agent.post("/products").send({ name: "Шуруп", sku: "S", unit: "pcs" });
   const { body: product } = await agent
     .post("/products")
@@ -146,7 +135,7 @@ test("an employee opens one product", async () => {
 });
 
 test("an unknown product and an invalid id respond 404", async () => {
-  const agent = await setUp();
+  const { agent } = await setUpInventory();
   await agent.post("/products").send({ name: "Цвях", sku: "N", unit: "kg" });
 
   for (const id of [
@@ -174,7 +163,7 @@ test("an unknown product and an invalid id respond 404", async () => {
 });
 
 test("the list is empty without products", async () => {
-  const agent = await setUp();
+  const { agent } = await setUpInventory();
 
   const response = await agent.get("/products");
 
@@ -183,7 +172,7 @@ test("the list is empty without products", async () => {
 });
 
 test("the list is in Ukrainian alphabetical order, ignoring case, then by id", async () => {
-  const agent = await setUp();
+  const { agent } = await setUpInventory();
   const names = [
     "яма",
     "їжак",
@@ -240,8 +229,7 @@ test("the list is in Ukrainian alphabetical order, ignoring case, then by id", a
 });
 
 test("the product endpoints respond 401 without a session", async () => {
-  const { db } = openDatabase(":memory:");
-  const app = createApp(db, { cookieSecure: true });
+  const { app } = await setUpInventory();
 
   for (const response of [
     await request(app).post("/products").send({}),

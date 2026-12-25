@@ -1,16 +1,9 @@
-import request from "supertest";
 import { expect, test } from "vitest";
-import { createApp } from "../app.js";
-import { createEmployee, logIn, sessionOf } from "../auth/auth.test-helper.js";
-import { openDatabase } from "../db/database.js";
+import { setUpInventory } from "./inventory.test-helper.js";
 
 /** Creates two products and returns an agent that acts as an employee. */
 async function setUp() {
-  const { db } = openDatabase(":memory:");
-  await createEmployee(db);
-  const app = createApp(db, { cookieSecure: true });
-  const session = sessionOf(await logIn(app));
-  const agent = request.agent(app).set("Cookie", session);
+  const { agent } = await setUpInventory();
   const nail = await agent
     .post("/products")
     .send({ name: "Цвях", sku: "NAIL", unit: "kg" })
