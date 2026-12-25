@@ -1,9 +1,10 @@
-import { eq } from "drizzle-orm";
+import { and, desc, eq, lt } from "drizzle-orm";
 import express, { type RequestHandler, Router } from "express";
 import { z } from "zod";
 import { currentEmployee } from "../auth/require-employee.js";
+import type { Employee } from "../auth/sessions.js";
 import type { Database } from "../db/database.js";
-import { movements, products } from "../db/schema.js";
+import { employees, movements, products } from "../db/schema.js";
 import { sendError } from "../errors/error-handlers.js";
 import { parseId, sendProductNotFound } from "./products.router.js";
 import { fromThousandths, toThousandths } from "./quantity.js";
@@ -34,8 +35,41 @@ const movementSchema = z.object({
     .optional(),
 });
 
+/** A whole number greater than 0 in a query parameter. */
+const queryNumber = z.string().transform((param, context) => {
+  const value = parseId(param);
+  if (value === undefined) {
+    context.addIssue({ code: "custom", message: "Not a positive integer" });
+    return z.NEVER;
+  }
+  return value;
+});
+
+const historySchema = z.object({
+  limit: queryNumber.pipe(z.number().max(200)).default(50),
+  before: queryNumber.optional(),
+});
+
+const INVALID_HISTORY =
+  "limit must be a whole number from 1 to 200, and before the id of a movement";
+
 const INVALID_MOVEMENT =
   "quantity must be a number greater than 0 and at most 1000000, whole for pcs and with up to 3 decimal places for other units, and comment at most 500 characters";
+
+/** The movement as it appears in a response. */
+function toResponse(
+  movement: typeof movements.$inferSelect,
+  { id, username }: Employee,
+) {
+  return {
+    id: movement.id,
+    type: movement.type,
+    quantity: fromThousandths(movement.quantity),
+    comment: movement.comment,
+    createdAt: movement.createdAt,
+    employee: { id, username },
+  };
+}
 
 /** Records the movement, or returns why it is refused. */
 function recordMovement(
@@ -75,6 +109,47 @@ function recordMovement(
   );
 }
 
+/**
+ * Reads one page of the product's movements, newest first, or returns undefined
+ * if the product does not exist.
+ */
+function readHistory(
+  db: Database,
+  productId: number,
+  { limit, before }: z.infer<typeof historySchema>,
+) {
+  const product = db
+    .select({ id: products.id })
+    .from(products)
+    .where(eq(products.id, productId))
+    .get();
+  if (!product) {
+    return undefined;
+  }
+  const rows = db
+    .select({
+      movement: movements,
+      employee: { id: employees.id, username: employees.username },
+    })
+    .from(movements)
+    .innerJoin(employees, eq(movements.employeeId, employees.id))
+    .where(
+      and(
+        eq(movements.productId, productId),
+        before === undefined ? undefined : lt(movements.id, before),
+      ),
+    )
+    .orderBy(desc(movements.id))
+    // One more than the page, to know whether there are older movements.
+    .limit(limit + 1)
+    .all();
+  const items = rows
+    .slice(0, limit)
+    .map((row) => toResponse(row.movement, row.employee));
+  const nextBefore = rows.length > limit ? items.at(-1)?.id : null;
+  return { items, nextBefore };
+}
+
 /** Mount it after `requireEmployee`. */
 export function createMovementsRouter(db: Database): Router {
   const router = Router();
@@ -92,10 +167,10 @@ export function createMovementsRouter(db: Database): Router {
         return;
       }
 
-      const { id: employeeId, username } = currentEmployee(res);
+      const employee = currentEmployee(res);
       const result = recordMovement(db, {
         productId,
-        employeeId,
+        employeeId: employee.id,
         type,
         ...body.data,
       });
@@ -112,14 +187,7 @@ export function createMovementsRouter(db: Database): Router {
         sendError(res, 409, result.refusal, `Only ${stock} in stock`);
         return;
       }
-      res.status(201).json({
-        id: result.id,
-        type: result.type,
-        quantity: fromThousandths(result.quantity),
-        comment: result.comment,
-        createdAt: result.createdAt,
-        employee: { id: employeeId, username },
-      });
+      res.status(201).json(toResponse(result, employee));
     };
   }
 
@@ -129,6 +197,25 @@ export function createMovementsRouter(db: Database): Router {
     handleMovement("receipt"),
   );
   router.post("/products/:id/issues", express.json(), handleMovement("issue"));
+
+  router.get("/products/:id/movements", (req, res) => {
+    const productId = parseId(req.params.id);
+    if (productId === undefined) {
+      sendProductNotFound(res);
+      return;
+    }
+    const query = historySchema.safeParse(req.query);
+    if (!query.success) {
+      sendError(res, 400, "INVALID_REQUEST", INVALID_HISTORY);
+      return;
+    }
+    const history = readHistory(db, productId, query.data);
+    if (!history) {
+      sendProductNotFound(res);
+      return;
+    }
+    res.json(history);
+  });
 
   return router;
 }

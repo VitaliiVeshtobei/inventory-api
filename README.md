@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory management API for a small shop. It has employee login, a product catalogue, and receipts and issues that make up the stock.
+Inventory management API for a small shop. It has employee login, a product catalogue, receipts and issues that make up the stock, and the movement history of each product.
 
 Stack: TypeScript, Express, Drizzle ORM, SQLite.
 
@@ -157,6 +157,24 @@ Movements cannot be changed or deleted. To correct a mistake, record an opposite
 
 To enter the opening stock, record an ordinary receipt for each product.
 
+## Movement history
+
+Every employee can read the movements of a product.
+
+| Endpoint                      | Request                         | Success                      |
+| ----------------------------- | ------------------------------- | ---------------------------- |
+| `GET /products/:id/movements` | `?limit` and `?before` optional | 200, `{ items, nextBefore }` |
+
+`items` holds the movements in the same format as above, sorted by id, newest first. Movements of a deactivated employee still show their author.
+
+The history comes in pages:
+
+- `limit` is the size of a page: 1 to 200, 50 by default.
+- `before` is a movement id. The page then contains only older movements.
+- `nextBefore` is the value of `before` for the next page. It is `null` if there are no older movements.
+
+To read the whole history, repeat the request with `before` set to the last `nextBefore` until it is `null`. Movements recorded in the meantime do not shift the pages.
+
 ## Structure
 
 Code is grouped by feature. `src/app.ts` builds the Express app from a database and the cookie setting, and `src/server.ts` reads the configuration and starts it.
@@ -177,7 +195,7 @@ Errors have one format:
 
 | Status | Code                  | When                                                          |
 | ------ | --------------------- | ------------------------------------------------------------- |
-| 400    | `INVALID_REQUEST`     | The body cannot be read, or a field is missing or invalid     |
+| 400    | `INVALID_REQUEST`     | The body cannot be read, or a field or parameter is invalid   |
 | 401    | `UNAUTHENTICATED`     | There is no session, or it expired or ended                   |
 | 401    | `INVALID_CREDENTIALS` | Login failed, whatever the reason                             |
 | 404    | `NOT_FOUND`           | The route or the product does not exist, or the id is invalid |
