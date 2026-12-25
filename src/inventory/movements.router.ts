@@ -6,7 +6,10 @@ import type { Employee } from "../auth/sessions.js";
 import type { Database } from "../db/database.js";
 import { employees, movements, products } from "../db/schema.js";
 import { sendError } from "../errors/error-handlers.js";
-import { parsePositiveInteger, sendProductNotFound } from "./products.router.js";
+import {
+  parsePositiveInteger,
+  sendProductNotFound,
+} from "./products.router.js";
 import { fromThousandths, toThousandths } from "./quantity.js";
 import { readStock } from "./stock.js";
 
