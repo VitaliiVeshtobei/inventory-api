@@ -6,7 +6,7 @@ import type { Employee } from "../auth/sessions.js";
 import type { Database } from "../db/database.js";
 import { employees, movements, products } from "../db/schema.js";
 import { sendError } from "../errors/error-handlers.js";
-import { parseId, sendProductNotFound } from "./products.router.js";
+import { parsePositiveInteger, sendProductNotFound } from "./products.router.js";
 import { fromThousandths, toThousandths } from "./quantity.js";
 import { readStock } from "./stock.js";
 
@@ -37,7 +37,7 @@ const movementSchema = z.object({
 
 /** A whole number greater than 0 in a query parameter. */
 const queryNumber = z.string().transform((param, context) => {
-  const value = parseId(param);
+  const value = parsePositiveInteger(param);
   if (value === undefined) {
     context.addIssue({ code: "custom", message: "Not a positive integer" });
     return z.NEVER;
@@ -159,7 +159,7 @@ export function createMovementsRouter(db: Database): Router {
 
   function handleMovement(type: MovementType): RequestHandler<{ id: string }> {
     return (req, res) => {
-      const productId = parseId(req.params.id);
+      const productId = parsePositiveInteger(req.params.id);
       if (productId === undefined) {
         sendProductNotFound(res);
         return;
@@ -211,7 +211,7 @@ export function createMovementsRouter(db: Database): Router {
   router.post("/products/:id/issues", express.json(), handleMovement("issue"));
 
   router.get("/products/:id/movements", (req, res) => {
-    const productId = parseId(req.params.id);
+    const productId = parsePositiveInteger(req.params.id);
     if (productId === undefined) {
       sendProductNotFound(res);
       return;

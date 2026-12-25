@@ -54,10 +54,10 @@ function selectProducts(db: Database | Transaction) {
 // SQLite's own order misplaces Ukrainian letters such as "і" and "є".
 const byName = new Intl.Collator("uk", { sensitivity: "accent" });
 
-/** Returns undefined if the path parameter is not a valid id. */
-export function parseId(param: string): number | undefined {
-  const id = /^[1-9]\d*$/.test(param) ? Number(param) : undefined;
-  return Number.isSafeInteger(id) ? id : undefined;
+/** Returns undefined if the path or query parameter is not a positive integer. */
+export function parsePositiveInteger(param: string): number | undefined {
+  const value = /^[1-9]\d*$/.test(param) ? Number(param) : undefined;
+  return Number.isSafeInteger(value) ? value : undefined;
 }
 
 export function sendProductNotFound(res: Response): void {
@@ -179,7 +179,7 @@ export function createProductsRouter(db: Database): Router {
   });
 
   router.get("/products/:id", (req, res) => {
-    const id = parseId(req.params.id);
+    const id = parsePositiveInteger(req.params.id);
     const product =
       id === undefined
         ? undefined
@@ -192,7 +192,7 @@ export function createProductsRouter(db: Database): Router {
   });
 
   router.patch("/products/:id", express.json(), (req, res) => {
-    const id = parseId(req.params.id);
+    const id = parsePositiveInteger(req.params.id);
     if (id === undefined) {
       sendProductNotFound(res);
       return;
@@ -230,7 +230,7 @@ export function createProductsRouter(db: Database): Router {
   });
 
   router.post("/products/:id/archive", (req, res) => {
-    const id = parseId(req.params.id);
+    const id = parsePositiveInteger(req.params.id);
     const product = id === undefined ? undefined : archiveProduct(db, id);
     if (!product) {
       sendProductNotFound(res);
@@ -249,7 +249,7 @@ export function createProductsRouter(db: Database): Router {
   });
 
   router.post("/products/:id/unarchive", (req, res) => {
-    const id = parseId(req.params.id);
+    const id = parsePositiveInteger(req.params.id);
     if (id === undefined) {
       sendProductNotFound(res);
       return;
