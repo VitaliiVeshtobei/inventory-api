@@ -59,6 +59,12 @@ test("an issue of exactly the stock succeeds, and a larger one changes nothing",
     },
   });
   expect(await stockOf(product)).toBe(1.5);
+  const history = await agent
+    .get(`/products/${product.id}/movements`)
+    .expect(200);
+  expect(history.body.items).toEqual([
+    expect.objectContaining({ type: "receipt", quantity: 1.5 }),
+  ]);
 
   const whole = await agent
     .post(`/products/${product.id}/issues`)
