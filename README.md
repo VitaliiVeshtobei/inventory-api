@@ -63,6 +63,28 @@ The command asks for the password and does not display it. The password is not a
 - A username has 3 to 32 characters: Latin letters, digits, `.`, `_` and `-`. It is stored in lower case.
 - A password has 12 to 128 characters.
 
+### Manage an employee's access
+
+| Command                     | What it does                                                        |
+| --------------------------- | ------------------------------------------------------------------- |
+| `reset-password <username>` | Ask for a new password, replace the old one and end all sessions    |
+| `deactivate <username>`     | Prevent login and end all sessions, but keep the employee on record |
+| `activate <username>`       | Let a deactivated employee log in again with the same password      |
+
+Run them in the same way as `create`:
+
+```sh
+npm run employees:dev -- reset-password olena
+npm run employees:dev -- deactivate olena
+npm run employees:dev -- activate olena
+```
+
+For the compiled build, use `npm run employees --` instead. The server can keep running: a reset or deactivation takes effect immediately and does not affect other employees.
+
+- The rules for a new password are the same as for `create`.
+- A password reset does not activate a deactivated employee.
+- Activation does not restore the sessions that ended.
+
 ### Log in and out
 
 | Endpoint            | Request                  | Success                                 |
@@ -105,7 +127,7 @@ Errors have one format:
 | ------ | --------------------- | --------------------------------------------- |
 | 400    | `INVALID_REQUEST`     | The body cannot be read or fields are missing |
 | 401    | `UNAUTHENTICATED`     | There is no session, or it expired or ended   |
-| 401    | `INVALID_CREDENTIALS` | Login failed: wrong username or password      |
+| 401    | `INVALID_CREDENTIALS` | Login failed, whatever the reason             |
 | 404    | `NOT_FOUND`           | The route does not exist                      |
 | 500    | `INTERNAL_ERROR`      | Unexpected error                              |
 

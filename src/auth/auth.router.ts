@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import express, { Router } from "express";
 import { z } from "zod";
 import type { Database } from "../db/database.js";
@@ -17,6 +17,40 @@ const loginSchema = z.object({
   username: z.string().min(1),
   password: z.string().min(1),
 });
+
+/**
+ * Starts a session and returns its token, or returns undefined if the employee
+ * is deactivated or the verified password is no longer current.
+ */
+function startSessionIfCurrent(
+  db: Database,
+  { id, passwordHash }: { id: number; passwordHash: string },
+): string | undefined {
+  // An employee command can run in another process while login computes the
+  // hash. The write lock keeps it from running between the check and the insert.
+  return db.transaction(
+    (tx) => {
+      const current = tx
+        .select({ id: employees.id })
+        .from(employees)
+        .where(
+          and(
+            eq(employees.id, id),
+            eq(employees.passwordHash, passwordHash),
+            isNull(employees.deactivatedAt),
+          ),
+        )
+        .get();
+      if (!current) {
+        return undefined;
+      }
+      // There is no scheduler, so each login cleans up.
+      deleteExpiredSessions(tx);
+      return createSession(tx, id);
+    },
+    { behavior: "immediate" },
+  );
+}
 
 /** Login is open: mount it before `requireEmployee`. */
 export function createLoginRouter(db: Database, cookieSecure: boolean): Router {
@@ -40,20 +74,20 @@ export function createLoginRouter(db: Database, cookieSecure: boolean): Router {
       .from(employees)
       .where(eq(employees.username, username.toLowerCase()))
       .get();
-    // Computes a hash for an unknown username too, so that the response time
-    // does not reveal which usernames exist.
+    // Computes a hash for an unknown username and a deactivated employee too, so
+    // that the response time does not reveal why login failed.
     const matches = await verifyPassword(
       password,
       employee?.passwordHash ?? unmatchableHash,
     );
-    if (!employee || !matches) {
+    const token =
+      employee && matches ? startSessionIfCurrent(db, employee) : undefined;
+    if (!employee || !token) {
       sendError(res, 401, "INVALID_CREDENTIALS", "Wrong username or password");
       return;
     }
 
-    // There is no scheduler, so each login cleans up.
-    deleteExpiredSessions(db);
-    setSessionCookie(res, createSession(db, employee.id), cookieSecure);
+    setSessionCookie(res, token, cookieSecure);
     res.json({ id: employee.id, username: employee.username });
   });
 

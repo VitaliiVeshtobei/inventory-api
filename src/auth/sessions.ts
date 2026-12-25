@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, lte } from "drizzle-orm";
-import type { Database } from "../db/database.js";
+import type { Database, Transaction } from "../db/database.js";
 import { employees, sessions } from "../db/schema.js";
 
 export const SESSION_LIFETIME_MS = 12 * 60 * 60 * 1000;
@@ -16,7 +16,10 @@ function hashToken(token: string): string {
 }
 
 /** Starts a session for the employee and returns its token. */
-export function createSession(db: Database, employeeId: number): string {
+export function createSession(
+  db: Database | Transaction,
+  employeeId: number,
+): string {
   const token = randomBytes(32).toString("base64url");
   db.insert(sessions)
     .values({
@@ -53,7 +56,15 @@ export function deleteSession(db: Database, token: string): void {
     .run();
 }
 
+/** Ends all sessions of the employee. */
+export function deleteEmployeeSessions(
+  db: Database | Transaction,
+  employeeId: number,
+): void {
+  db.delete(sessions).where(eq(sessions.employeeId, employeeId)).run();
+}
+
 /** Deletes the expired sessions of all employees. */
-export function deleteExpiredSessions(db: Database): void {
+export function deleteExpiredSessions(db: Database | Transaction): void {
   db.delete(sessions).where(lte(sessions.expiresAt, new Date())).run();
 }

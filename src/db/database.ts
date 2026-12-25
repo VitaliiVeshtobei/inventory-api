@@ -35,3 +35,6 @@ export function openDatabase(
 }
 
 export type Database = ReturnType<typeof openDatabase>["db"];
+
+/** What `db.transaction` passes to its callback. */
+export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
