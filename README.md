@@ -136,14 +136,14 @@ A product is `{ id, name, sku, unit, stock, archived }`, where `archived` is a b
 - Spaces around the name and the SKU are removed.
 - An update contains at least one of the three fields. It applies completely or not at all.
 
-The list contains all active products, also those with zero stock, without pages. With `?archived=true` it contains only the archived ones. It is sorted by name in Ukrainian alphabetical order, ignoring case. Equal names are sorted by id.
+The list contains all active products, also those with zero stock, without pages. With `?archived=true` it contains only the archived ones. `archived` accepts only `true` or `false`: any other value responds 400 `INVALID_REQUEST`. The list is sorted by name in Ukrainian alphabetical order, ignoring case. Equal names are sorted by id.
 
 ### Archive a product
 
 Archive a product that the shop no longer works with. It leaves the list but stays on record: it and its history can still be read, its name and SKU can still be changed, and its SKU stays taken.
 
 - Only a product with zero stock can be archived. Otherwise, archiving responds 409 `PRODUCT_IN_STOCK`.
-- An archived product accepts no receipts or issues. They respond 409 `PRODUCT_ARCHIVED`.
+- An archived product accepts no receipts or issues. They respond 409 `PRODUCT_ARCHIVED`, even if an issue is also larger than the stock.
 - An unarchived product returns to the list and accepts movements again. To correct a movement of an archived product, unarchive it first.
 - Repeating either request succeeds without a change.
 
