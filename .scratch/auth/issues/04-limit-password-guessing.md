@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 (Employee login and access by default)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] The first 10 consecutive failures respond 401 `INVALID_CREDENTIALS`; the next attempt responds 429 `TOO_MANY_ATTEMPTS` with a `Retry-After` header
 - [ ] While the block lasts, the correct password also responds 429, and no password hash is computed
