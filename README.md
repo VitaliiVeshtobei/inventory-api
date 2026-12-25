@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory management API for a small shop. The project is a skeleton for now: it has a database connection, tests and a health check, but no business logic.
+Inventory management API for a small shop. For now it has employee login and a health check, but no inventory endpoints.
 
 Stack: TypeScript, Express, Drizzle ORM, SQLite.
 
@@ -16,36 +16,75 @@ curl -i http://localhost:3000/health
 
 The API responds with status 200 and `{"status":"ok"}`.
 
+The rest of the API is only for employees, so [create the first employee](#create-an-employee).
+
 ## Configuration
 
 All variables are optional. To change them, copy `.env.example` to `.env`.
 
-| Variable        | Default               | Meaning              |
-| --------------- | --------------------- | -------------------- |
-| `PORT`          | `3000`                | HTTP port            |
-| `DATABASE_PATH` | `./data/inventory.db` | Path to the database |
+| Variable        | Default               | Meaning                                                  |
+| --------------- | --------------------- | -------------------------------------------------------- |
+| `PORT`          | `3000`                | HTTP port                                                |
+| `DATABASE_PATH` | `./data/inventory.db` | Path to the database                                     |
+| `COOKIE_SECURE` | `true`                | `true`: browsers send the session cookie only over HTTPS |
+
+Set `COOKIE_SECURE=false` only for local development over plain HTTP. Production needs HTTPS and the default value.
 
 The server does not start if a value is invalid.
 
 ## Commands
 
-| Command               | What it does                               |
-| --------------------- | ------------------------------------------ |
-| `npm run dev`         | Run the server and restart it on changes   |
-| `npm run build`       | Compile to `dist/`                         |
-| `npm start`           | Run the compiled server                    |
-| `npm test`            | Run the tests                              |
-| `npm run check`       | Run Biome, the type check and the tests    |
-| `npm run format`      | Format the code and apply safe lint fixes  |
-| `npm run db:generate` | Create a migration from the schema changes |
+| Command                 | What it does                               |
+| ----------------------- | ------------------------------------------ |
+| `npm run dev`           | Run the server and restart it on changes   |
+| `npm run build`         | Compile to `dist/`                         |
+| `npm start`             | Run the compiled server                    |
+| `npm run employees`     | Manage employees with the compiled build   |
+| `npm run employees:dev` | Manage employees during development        |
+| `npm test`              | Run the tests                              |
+| `npm run check`         | Run Biome, the type check and the tests    |
+| `npm run format`        | Format the code and apply safe lint fixes  |
+| `npm run db:generate`   | Create a migration from the schema changes |
+
+## Authentication
+
+### Create an employee
+
+There is no registration. Whoever runs the server creates employees with a command:
+
+```sh
+npm run employees:dev -- create olena
+```
+
+After `npm run build`, the same command for the compiled build is `npm run employees -- create olena`.
+
+The command asks for the password and does not display it. The password is not accepted as an argument, so that it does not stay in the shell history. If the command fails, it prints the reason and exits with a non-zero code.
+
+- A username has 3 to 32 characters: Latin letters, digits, `.`, `_` and `-`. It is stored in lower case.
+- A password has 12 to 128 characters.
+
+### Log in
+
+| Endpoint           | Request                  | Success                                 |
+| ------------------ | ------------------------ | --------------------------------------- |
+| `POST /auth/login` | `{ username, password }` | 200 `{ id, username }`, sets the cookie |
+| `GET /auth/me`     | none                     | 200 `{ id, username }`                  |
+
+Login sets a session cookie that page JavaScript cannot read. A session lasts 12 hours from login, and requests do not extend it. An employee can have several sessions at once. The case of the username does not matter.
+
+### Access by default
+
+Every route requires a session, except `GET /health` and `POST /auth/login`. Without one, any other route responds 401, even if it does not exist.
+
+In `src/app.ts`, mount new routers after `requireEmployee`. Their handlers get the employee who made the request from `currentEmployee(res)`.
 
 ## Structure
 
-Code is grouped by feature. `src/app.ts` builds the Express app from a database, and `src/server.ts` reads the configuration and starts it.
+Code is grouped by feature. `src/app.ts` builds the Express app from a database and the cookie setting, and `src/server.ts` reads the configuration and starts it.
 
 ## Database
 
-Tables are defined in `src/db/schema.ts`. Migrations live in `drizzle/` and are committed to git. The server applies pending migrations on startup, before it opens the port. Back up the database file before you deploy a risky migration.
+Tables are defined in `src/db/schema.ts`. Migrations live in `drizzle/` and are committed to git. The server applies pending migrations on startup, before it opens the port. The employee commands apply them too. Back up the database file before you deploy a risky migration.
 
 Tests use a new in-memory database each time and never touch the database file.
 
@@ -56,5 +95,13 @@ Errors have one format:
 ```json
 { "error": { "code": "NOT_FOUND", "message": "Route not found" } }
 ```
+
+| Status | Code                  | When                                          |
+| ------ | --------------------- | --------------------------------------------- |
+| 400    | `INVALID_REQUEST`     | The body cannot be read or fields are missing |
+| 401    | `UNAUTHENTICATED`     | There is no session, or it has expired        |
+| 401    | `INVALID_CREDENTIALS` | Login failed: wrong username or password      |
+| 404    | `NOT_FOUND`           | The route does not exist                      |
+| 500    | `INTERNAL_ERROR`      | Unexpected error                              |
 
 `GET /health` is the exception: it responds with status 503 and `{"status":"error"}` when the database is unavailable.

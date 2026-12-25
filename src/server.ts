@@ -2,10 +2,10 @@ import { createApp } from "./app.js";
 import { type Config, loadConfig } from "./config.js";
 import { openDatabase } from "./db/database.js";
 
-function start({ port, databasePath }: Config): void {
+function start({ port, databasePath, cookieSecure }: Config): void {
   const { db, close } = openDatabase(databasePath);
 
-  const server = createApp(db).listen(port, (error) => {
+  const server = createApp(db, { cookieSecure }).listen(port, (error) => {
     if (error) {
       console.error("Failed to start:", error.message);
       close();

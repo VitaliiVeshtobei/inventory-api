@@ -11,6 +11,8 @@
     "dev": "tsx watch --env-file-if-exists=.env src/server.ts",
     "build": "tsc -p tsconfig.build.json",
     "start": "node --env-file-if-exists=.env dist/server.js",
+    "employees:dev": "tsx --env-file-if-exists=.env src/employees/cli.ts",
+    "employees": "node --env-file-if-exists=.env dist/employees/cli.js",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
