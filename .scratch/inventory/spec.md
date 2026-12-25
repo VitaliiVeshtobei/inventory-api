@@ -98,17 +98,17 @@ Employees keep a list of products and record every receipt and issue against the
 
 ### API contract
 
-| Endpoint                         | Request                         | Success                    |
-| -------------------------------- | ------------------------------- | -------------------------- |
-| `POST /products`                 | `{ name, sku, unit }`           | 201, product               |
-| `GET /products`                  | `?archived=true` is optional    | 200, `{ items }`           |
-| `GET /products/:id`              | none                            | 200, product               |
-| `PATCH /products/:id`            | any of `{ name, sku, unit }`    | 200, product               |
-| `POST /products/:id/archive`     | none                            | 200, product               |
-| `POST /products/:id/unarchive`   | none                            | 200, product               |
-| `POST /products/:id/receipts`    | `{ quantity, comment? }`        | 201, movement              |
-| `POST /products/:id/issues`      | `{ quantity, comment? }`        | 201, movement              |
-| `GET /products/:id/movements`    | `?limit` and `?before` optional | 200, `{ items, nextBefore }` |
+| Endpoint                       | Request                         | Success                      |
+| ------------------------------ | ------------------------------- | ---------------------------- |
+| `POST /products`               | `{ name, sku, unit }`           | 201, product                 |
+| `GET /products`                | `?archived=true` is optional    | 200, `{ items }`             |
+| `GET /products/:id`            | none                            | 200, product                 |
+| `PATCH /products/:id`          | any of `{ name, sku, unit }`    | 200, product                 |
+| `POST /products/:id/archive`   | none                            | 200, product                 |
+| `POST /products/:id/unarchive` | none                            | 200, product                 |
+| `POST /products/:id/receipts`  | `{ quantity, comment? }`        | 201, movement                |
+| `POST /products/:id/issues`    | `{ quantity, comment? }`        | 201, movement                |
+| `GET /products/:id/movements`  | `?limit` and `?before` optional | 200, `{ items, nextBefore }` |
 
 - A product is `{ id, name, sku, unit, stock, archived }`, where `archived` is a boolean.
 - A movement is `{ id, type, quantity, comment, createdAt, employee: { id, username } }`. A missing comment is `null`. Times are ISO 8601 in UTC and set by the server.
