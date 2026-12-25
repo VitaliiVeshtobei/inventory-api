@@ -9,11 +9,12 @@ export function requireEmployee(db: Database): RequestHandler {
   return (req, res, next) => {
     const token = readSessionCookie(req);
     const employee = token && findSessionEmployee(db, token);
-    if (!employee) {
+    if (!token || !employee) {
       sendError(res, 401, "UNAUTHENTICATED", "Authentication required");
       return;
     }
     res.locals.employee = employee;
+    res.locals.sessionToken = token;
     next();
   };
 }
@@ -25,4 +26,13 @@ export function currentEmployee(res: Response): Employee {
     throw new Error("The route is not behind requireEmployee");
   }
   return employee;
+}
+
+/** The token of the request's session, for handlers behind `requireEmployee`. */
+export function currentSessionToken(res: Response): string {
+  const token: string | undefined = res.locals.sessionToken;
+  if (!token) {
+    throw new Error("The route is not behind requireEmployee");
+  }
+  return token;
 }

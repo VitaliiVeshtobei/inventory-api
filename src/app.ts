@@ -18,7 +18,7 @@ export function createApp(db: Database, { cookieSecure }: AppOptions): Express {
   app.use(createLoginRouter(db, cookieSecure));
 
   app.use(requireEmployee(db));
-  app.use(createAuthRouter());
+  app.use(createAuthRouter(db, cookieSecure));
   app.use(notFoundHandler);
   app.use(errorHandler);
 

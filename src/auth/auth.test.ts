@@ -33,6 +33,10 @@ function getMe(app: App, session: string) {
   return request(app).get("/auth/me").set("Cookie", session);
 }
 
+function logOut(app: App, session: string) {
+  return request(app).post("/auth/logout").set("Cookie", session);
+}
+
 test("an employee logs in and can ask who is logged in", async () => {
   const app = await setUp();
 
@@ -107,6 +111,93 @@ test("an employee can have several sessions at once", async () => {
   expect(first).not.toBe(second);
   expect((await getMe(app, first)).status).toBe(200);
   expect((await getMe(app, second)).status).toBe(200);
+});
+
+test("logout ends the session and clears the cookie", async () => {
+  const app = await setUp();
+  const session = sessionOf(await logIn(app));
+
+  const logout = await logOut(app, session);
+  const me = await getMe(app, session);
+
+  expect(logout.status).toBe(204);
+  expect(logout.text).toBe("");
+  expect(setCookieOf(logout).split("; ")).toEqual(
+    expect.arrayContaining([
+      "session=",
+      "HttpOnly",
+      "Secure",
+      "SameSite=Lax",
+      "Path=/",
+      "Expires=Thu, 01 Jan 1970 00:00:00 GMT",
+    ]),
+  );
+  expect(me.status).toBe(401);
+  expect(me.body.error.code).toBe("UNAUTHENTICATED");
+});
+
+test("logout clears the cookie without Secure when cookieSecure is false", async () => {
+  const app = await setUp({ cookieSecure: false });
+  const session = sessionOf(await logIn(app));
+
+  const attributes = setCookieOf(await logOut(app, session)).split("; ");
+
+  expect(attributes).toContain("session=");
+  expect(attributes).not.toContain("Secure");
+});
+
+test("logout leaves the employee's other sessions alone", async () => {
+  const app = await setUp();
+  const first = sessionOf(await logIn(app));
+  const second = sessionOf(await logIn(app));
+
+  await logOut(app, first);
+
+  expect((await getMe(app, first)).status).toBe(401);
+  expect((await getMe(app, second)).status).toBe(200);
+});
+
+test("logout without a valid session responds 401", async () => {
+  const app = await setUp();
+  const session = sessionOf(await logIn(app));
+  await logOut(app, session);
+
+  const repeated = await logOut(app, session);
+  const withoutCookie = await request(app).post("/auth/logout");
+
+  for (const response of [repeated, withoutCookie]) {
+    expect(response.status).toBe(401);
+    expect(response.body.error.code).toBe("UNAUTHENTICATED");
+  }
+});
+
+test("a successful login deletes only expired sessions", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-01-01T08:00:00Z") });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const { db } = openDatabase(":memory:");
+  await manageEmployees(db, ["create", "olena"], async () => PASSWORD);
+  await manageEmployees(db, ["create", "taras"], async () => PASSWORD);
+  const app = createApp(db, { cookieSecure: true });
+  const expired = sessionOf(await logIn(app, "olena"));
+  vi.setSystemTime(new Date("2026-01-01T08:00:00.001Z"));
+  const active = sessionOf(await logIn(app, "olena"));
+
+  // `expired` ends at this moment, and `active` a millisecond later.
+  vi.setSystemTime(new Date("2026-01-01T20:00:00Z"));
+  await logIn(app, "taras", "wrong horse battery");
+  vi.setSystemTime(new Date("2026-01-01T19:00:00Z"));
+  const afterFailedLogin = await getMe(app, expired);
+  vi.setSystemTime(new Date("2026-01-01T20:00:00Z"));
+  await logIn(app, "taras");
+
+  // With the clock turned back, an expired session works again unless it is
+  // deleted.
+  vi.setSystemTime(new Date("2026-01-01T19:00:00Z"));
+  expect(afterFailedLogin.status).toBe(200);
+  expect((await getMe(app, expired)).status).toBe(401);
+  expect((await getMe(app, active)).status).toBe(200);
 });
 
 test.each(["session=", "session=unknown-token", "other=value"])(

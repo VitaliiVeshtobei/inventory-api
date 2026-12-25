@@ -5,9 +5,13 @@ import type { Database } from "../db/database.js";
 import { employees } from "../db/schema.js";
 import { sendError } from "../errors/error-handlers.js";
 import { unmatchableHash, verifyPassword } from "./password.js";
-import { currentEmployee } from "./require-employee.js";
-import { setSessionCookie } from "./session-cookie.js";
-import { createSession } from "./sessions.js";
+import { currentEmployee, currentSessionToken } from "./require-employee.js";
+import { clearSessionCookie, setSessionCookie } from "./session-cookie.js";
+import {
+  createSession,
+  deleteExpiredSessions,
+  deleteSession,
+} from "./sessions.js";
 
 const loginSchema = z.object({
   username: z.string().min(1),
@@ -47,6 +51,8 @@ export function createLoginRouter(db: Database, cookieSecure: boolean): Router {
       return;
     }
 
+    // There is no scheduler, so each login cleans up.
+    deleteExpiredSessions(db);
     setSessionCookie(res, createSession(db, employee.id), cookieSecure);
     res.json({ id: employee.id, username: employee.username });
   });
@@ -55,12 +61,18 @@ export function createLoginRouter(db: Database, cookieSecure: boolean): Router {
 }
 
 /** Routes for the logged-in employee: mount them after `requireEmployee`. */
-export function createAuthRouter(): Router {
+export function createAuthRouter(db: Database, cookieSecure: boolean): Router {
   const router = Router();
 
   router.get("/auth/me", (_req, res) => {
     const { id, username } = currentEmployee(res);
     res.json({ id, username });
+  });
+
+  router.post("/auth/logout", (_req, res) => {
+    deleteSession(db, currentSessionToken(res));
+    clearSessionCookie(res, cookieSecure);
+    res.status(204).end();
   });
 
   return router;

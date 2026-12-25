@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, lte } from "drizzle-orm";
 import type { Database } from "../db/database.js";
 import { employees, sessions } from "../db/schema.js";
 
@@ -44,4 +44,16 @@ export function findSessionEmployee(
       ),
     )
     .get();
+}
+
+/** Ends the session with this token. */
+export function deleteSession(db: Database, token: string): void {
+  db.delete(sessions)
+    .where(eq(sessions.tokenHash, hashToken(token)))
+    .run();
+}
+
+/** Deletes the expired sessions of all employees. */
+export function deleteExpiredSessions(db: Database): void {
+  db.delete(sessions).where(lte(sessions.expiresAt, new Date())).run();
 }

@@ -63,14 +63,19 @@ The command asks for the password and does not display it. The password is not a
 - A username has 3 to 32 characters: Latin letters, digits, `.`, `_` and `-`. It is stored in lower case.
 - A password has 12 to 128 characters.
 
-### Log in
+### Log in and out
 
-| Endpoint           | Request                  | Success                                 |
-| ------------------ | ------------------------ | --------------------------------------- |
-| `POST /auth/login` | `{ username, password }` | 200 `{ id, username }`, sets the cookie |
-| `GET /auth/me`     | none                     | 200 `{ id, username }`                  |
+| Endpoint            | Request                  | Success                                 |
+| ------------------- | ------------------------ | --------------------------------------- |
+| `POST /auth/login`  | `{ username, password }` | 200 `{ id, username }`, sets the cookie |
+| `POST /auth/logout` | none                     | 204, clears the cookie                  |
+| `GET /auth/me`      | none                     | 200 `{ id, username }`                  |
 
 Login sets a session cookie that page JavaScript cannot read. A session lasts 12 hours from login, and requests do not extend it. An employee can have several sessions at once. The case of the username does not matter.
+
+Logout ends only the current session, and it takes effect immediately. The employee's other sessions keep working. Logout requires a session, so a repeated logout responds 401.
+
+Every successful login deletes all expired sessions from the database.
 
 ### Access by default
 
@@ -99,7 +104,7 @@ Errors have one format:
 | Status | Code                  | When                                          |
 | ------ | --------------------- | --------------------------------------------- |
 | 400    | `INVALID_REQUEST`     | The body cannot be read or fields are missing |
-| 401    | `UNAUTHENTICATED`     | There is no session, or it has expired        |
+| 401    | `UNAUTHENTICATED`     | There is no session, or it expired or ended   |
 | 401    | `INVALID_CREDENTIALS` | Login failed: wrong username or password      |
 | 404    | `NOT_FOUND`           | The route does not exist                      |
 | 500    | `INTERNAL_ERROR`      | Unexpected error                              |

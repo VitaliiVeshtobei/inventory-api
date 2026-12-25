@@ -1,7 +1,12 @@
-import type { Request, Response } from "express";
+import type { CookieOptions, Request, Response } from "express";
 import { SESSION_LIFETIME_MS } from "./sessions.js";
 
 const COOKIE_NAME = "session";
+
+// Shared, so that the cookie is cleared with the attributes it was set with.
+function cookieAttributes(secure: boolean): CookieOptions {
+  return { httpOnly: true, secure, sameSite: "lax" };
+}
 
 export function setSessionCookie(
   res: Response,
@@ -9,11 +14,13 @@ export function setSessionCookie(
   secure: boolean,
 ): void {
   res.cookie(COOKIE_NAME, token, {
-    httpOnly: true,
-    secure,
-    sameSite: "lax",
+    ...cookieAttributes(secure),
     maxAge: SESSION_LIFETIME_MS,
   });
+}
+
+export function clearSessionCookie(res: Response, secure: boolean): void {
+  res.clearCookie(COOKIE_NAME, cookieAttributes(secure));
 }
 
 export function readSessionCookie(req: Request): string | undefined {
