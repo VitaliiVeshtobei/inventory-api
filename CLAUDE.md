@@ -12,6 +12,15 @@ The five default labels, recorded as a `Status:` line in each issue file. See `d
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
+## Finished specs
+
+Treat the code, `GLOSSARY.md` and `docs/adr/` as the source of truth for finished work. Leave finished specs and tickets in `.scratch/` unopened unless the user asks for one or names it.
+
+- A ticket is finished when its `Status:` is `done`.
+- A spec is finished when all its tickets are `done`, whatever its own `Status:` says.
+
+Check statuses with `grep -rn "Status:" .scratch` instead of opening the files.
+
 ## Completing tickets
 
 After `implement`, a ticket waits for the user's review with its changes uncommitted and its status unchanged. This overrides the commit step in the `implement` skill. It is complete only when the user says the review has passed; an agent's `code-review` does not count. Then:
