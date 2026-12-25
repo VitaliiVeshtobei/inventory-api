@@ -72,17 +72,17 @@ An employee logs in with a username and password and stays logged in for one shi
 
 ### API contract
 
-| Endpoint            | Request                  | Success                                |
-| ------------------- | ------------------------ | -------------------------------------- |
+| Endpoint            | Request                  | Success                                 |
+| ------------------- | ------------------------ | --------------------------------------- |
 | `POST /auth/login`  | `{ username, password }` | 200 `{ id, username }`, sets the cookie |
-| `POST /auth/logout` | none                     | 204, clears the cookie                 |
-| `GET /auth/me`      | none                     | 200 `{ id, username }`                 |
+| `POST /auth/logout` | none                     | 204, clears the cookie                  |
+| `GET /auth/me`      | none                     | 200 `{ id, username }`                  |
 
-| Status | Code                  | When                                              |
-| ------ | --------------------- | ------------------------------------------------- |
-| 400    | `INVALID_REQUEST`     | The body is not valid JSON or fields are missing  |
-| 401    | `UNAUTHENTICATED`     | There is no session, or it has expired or ended   |
-| 401    | `INVALID_CREDENTIALS` | Login failed                                      |
+| Status | Code                  | When                                                     |
+| ------ | --------------------- | -------------------------------------------------------- |
+| 400    | `INVALID_REQUEST`     | The body is not valid JSON or fields are missing         |
+| 401    | `UNAUTHENTICATED`     | There is no session, or it has expired or ended          |
+| 401    | `INVALID_CREDENTIALS` | Login failed                                             |
 | 429    | `TOO_MANY_ATTEMPTS`   | Login for this username is blocked; `Retry-After` is set |
 
 - `INVALID_CREDENTIALS` is identical for an unknown username, a wrong password and a deactivated employee. A password hash is computed in all three cases, so that response time does not reveal the reason.
