@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 (Employee login and access by default)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `POST /auth/logout` responds 204 and clears the session cookie
 - [ ] After logout, a request with the old token responds 401 `UNAUTHENTICATED`
