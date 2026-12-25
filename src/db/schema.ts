@@ -37,6 +37,8 @@ export const products = sqliteTable(
     sku: text("sku").notNull().unique(),
     unit: text("unit", { enum: UNITS }).notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    /** Empty while the product is active. */
+    archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
   },
   (table) => [
     check(

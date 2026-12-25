@@ -1,11 +1,11 @@
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, ne } from "drizzle-orm";
 import express, { type Response, Router } from "express";
 import { z } from "zod";
 import type { Database, Transaction } from "../db/database.js";
 import { movements, products, UNITS } from "../db/schema.js";
 import { sendError } from "../errors/error-handlers.js";
 import { fromThousandths } from "./quantity.js";
-import { hasMovements, stockSum } from "./stock.js";
+import { hasMovements, readStock, stockSum } from "./stock.js";
 
 const productSchema = z.object({
   name: z
@@ -25,6 +25,10 @@ const productUpdateSchema = productSchema
   .partial()
   .refine((update) => Object.keys(update).length > 0);
 
+const listSchema = z.object({
+  archived: z.enum(["true", "false"]).default("false"),
+});
+
 const INVALID_PRODUCT =
   'name must have 1 to 200 characters, sku 1 to 64 characters (Latin letters, digits, ".", "_", "-" and "/"), and unit must be pcs, kg, l or m';
 
@@ -35,6 +39,7 @@ const productColumns = {
   sku: products.sku,
   unit: products.unit,
   stock: stockSum().mapWith(fromThousandths),
+  archived: isNotNull(products.archivedAt).mapWith(Boolean),
 };
 
 /** Selects products as they appear in a response, with or without movements. */
@@ -107,6 +112,29 @@ function updateProduct(
   );
 }
 
+/**
+ * Returns the archived product, undefined if it does not exist, or
+ * "PRODUCT_IN_STOCK" if its stock is not zero.
+ */
+function archiveProduct(db: Database, id: number) {
+  // The write lock keeps another process from recording a receipt between the
+  // check and the update.
+  return db.transaction(
+    (tx) => {
+      if (readStock(tx, id) !== 0) {
+        return "PRODUCT_IN_STOCK";
+      }
+      // A repeated archive keeps the original time.
+      tx.update(products)
+        .set({ archivedAt: new Date() })
+        .where(and(eq(products.id, id), isNull(products.archivedAt)))
+        .run();
+      return selectProducts(tx).where(eq(products.id, id)).get();
+    },
+    { behavior: "immediate" },
+  );
+}
+
 /** Mount it after `requireEmployee`. */
 export function createProductsRouter(db: Database): Router {
   const router = Router();
@@ -132,8 +160,20 @@ export function createProductsRouter(db: Database): Router {
     res.status(201).json(product);
   });
 
-  router.get("/products", (_req, res) => {
-    const items = selectProducts(db).all();
+  router.get("/products", (req, res) => {
+    const query = listSchema.safeParse(req.query);
+    if (!query.success) {
+      sendError(res, 400, "INVALID_REQUEST", "archived must be true or false");
+      return;
+    }
+
+    const items = selectProducts(db)
+      .where(
+        query.data.archived === "true"
+          ? isNotNull(products.archivedAt)
+          : isNull(products.archivedAt),
+      )
+      .all();
     items.sort((a, b) => byName.compare(a.name, b.name) || a.id - b.id);
     res.json({ items });
   });
@@ -184,6 +224,43 @@ export function createProductsRouter(db: Database): Router {
         "UNIT_LOCKED",
         "The unit cannot change after the first movement",
       );
+      return;
+    }
+    res.json(product);
+  });
+
+  router.post("/products/:id/archive", (req, res) => {
+    const id = parseId(req.params.id);
+    const product = id === undefined ? undefined : archiveProduct(db, id);
+    if (!product) {
+      sendProductNotFound(res);
+      return;
+    }
+    if (product === "PRODUCT_IN_STOCK") {
+      sendError(
+        res,
+        409,
+        "PRODUCT_IN_STOCK",
+        "Only a product with zero stock can be archived",
+      );
+      return;
+    }
+    res.json(product);
+  });
+
+  router.post("/products/:id/unarchive", (req, res) => {
+    const id = parseId(req.params.id);
+    if (id === undefined) {
+      sendProductNotFound(res);
+      return;
+    }
+    db.update(products)
+      .set({ archivedAt: null })
+      .where(eq(products.id, id))
+      .run();
+    const product = selectProducts(db).where(eq(products.id, id)).get();
+    if (!product) {
+      sendProductNotFound(res);
       return;
     }
     res.json(product);

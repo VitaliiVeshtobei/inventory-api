@@ -119,22 +119,33 @@ In `src/app.ts`, mount new routers after `requireEmployee`. Their handlers get t
 
 Every employee can use all product endpoints.
 
-| Endpoint              | Request                      | Success          |
-| --------------------- | ---------------------------- | ---------------- |
-| `POST /products`      | `{ name, sku, unit }`        | 201, product     |
-| `GET /products`       | none                         | 200, `{ items }` |
-| `GET /products/:id`   | none                         | 200, product     |
-| `PATCH /products/:id` | any of `{ name, sku, unit }` | 200, product     |
+| Endpoint                       | Request                      | Success          |
+| ------------------------------ | ---------------------------- | ---------------- |
+| `POST /products`               | `{ name, sku, unit }`        | 201, product     |
+| `GET /products`                | `?archived` optional         | 200, `{ items }` |
+| `GET /products/:id`            | none                         | 200, product     |
+| `PATCH /products/:id`          | any of `{ name, sku, unit }` | 200, product     |
+| `POST /products/:id/archive`   | none                         | 200, product     |
+| `POST /products/:id/unarchive` | none                         | 200, product     |
 
-A product is `{ id, name, sku, unit, stock }`. A new product has zero stock.
+A product is `{ id, name, sku, unit, stock, archived }`, where `archived` is a boolean. A new product is active and has zero stock.
 
 - The name has 1 to 200 characters. Two products can share a name.
-- The SKU has 1 to 64 characters: Latin letters, digits, `.`, `_`, `-` and `/`. It is stored in upper case, and no two products can have the same one.
+- The SKU has 1 to 64 characters: Latin letters, digits, `.`, `_`, `-` and `/`. It is stored in upper case, and no two products, active or archived, can have the same one.
 - The unit is `pcs`, `kg`, `l` or `m`. It is locked after the first movement: a change then responds 409 `UNIT_LOCKED`. Sending the current unit is not a change.
 - Spaces around the name and the SKU are removed.
 - An update contains at least one of the three fields. It applies completely or not at all.
 
-The list contains all products, also those with zero stock, without pages. It is sorted by name in Ukrainian alphabetical order, ignoring case. Equal names are sorted by id.
+The list contains all active products, also those with zero stock, without pages. With `?archived=true` it contains only the archived ones. It is sorted by name in Ukrainian alphabetical order, ignoring case. Equal names are sorted by id.
+
+### Archive a product
+
+Archive a product that the shop no longer works with. It leaves the list but stays on record: it and its history can still be read, its name and SKU can still be changed, and its SKU stays taken.
+
+- Only a product with zero stock can be archived. Otherwise, archiving responds 409 `PRODUCT_IN_STOCK`.
+- An archived product accepts no receipts or issues. They respond 409 `PRODUCT_ARCHIVED`.
+- An unarchived product returns to the list and accepts movements again. To correct a movement of an archived product, unarchive it first.
+- Repeating either request succeeds without a change.
 
 ## Receipts, issues and stock
 
@@ -199,8 +210,10 @@ Errors have one format:
 | 401    | `UNAUTHENTICATED`     | There is no session, or it expired or ended                   |
 | 401    | `INVALID_CREDENTIALS` | Login failed, whatever the reason                             |
 | 404    | `NOT_FOUND`           | The route or the product does not exist, or the id is invalid |
-| 409    | `SKU_TAKEN`           | Another product has this SKU                                  |
+| 409    | `SKU_TAKEN`           | Another product, active or archived, has this SKU             |
 | 409    | `INSUFFICIENT_STOCK`  | The issue is larger than the stock                            |
+| 409    | `PRODUCT_ARCHIVED`    | A receipt or an issue for an archived product                 |
+| 409    | `PRODUCT_IN_STOCK`    | Archiving a product whose stock is not zero                   |
 | 409    | `UNIT_LOCKED`         | Changing the unit of a product that has movements             |
 | 429    | `TOO_MANY_ATTEMPTS`   | Login for this username is blocked for now                    |
 | 500    | `INTERNAL_ERROR`      | Unexpected error                                              |

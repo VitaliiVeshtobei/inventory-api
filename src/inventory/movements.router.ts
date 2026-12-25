@@ -77,12 +77,12 @@ function recordMovement(
   movement: Omit<typeof movements.$inferInsert, "id" | "createdAt">,
 ) {
   const { productId, type, quantity } = movement;
-  // The write lock keeps another process from issuing the same stock or
-  // changing the unit between the checks and the insert.
+  // The write lock keeps another process from issuing the same stock, changing
+  // the unit or archiving the product between the checks and the insert.
   return db.transaction(
     (tx) => {
       const product = tx
-        .select({ unit: products.unit })
+        .select({ unit: products.unit, archivedAt: products.archivedAt })
         .from(products)
         .where(eq(products.id, productId))
         .get();
@@ -91,6 +91,9 @@ function recordMovement(
       }
       if (product.unit === "pcs" && quantity % 1000 !== 0) {
         return { refusal: "FRACTIONAL_PIECES" } as const;
+      }
+      if (product.archivedAt) {
+        return { refusal: "PRODUCT_ARCHIVED" } as const;
       }
       if (type === "issue") {
         const stock = readStock(tx, productId);
@@ -181,6 +184,15 @@ export function createMovementsRouter(db: Database): Router {
         }
         if (result.refusal === "FRACTIONAL_PIECES") {
           sendError(res, 400, "INVALID_REQUEST", INVALID_MOVEMENT);
+          return;
+        }
+        if (result.refusal === "PRODUCT_ARCHIVED") {
+          sendError(
+            res,
+            409,
+            "PRODUCT_ARCHIVED",
+            "An archived product accepts no movements",
+          );
           return;
         }
         const stock = `${fromThousandths(result.stock)} ${result.unit}`;

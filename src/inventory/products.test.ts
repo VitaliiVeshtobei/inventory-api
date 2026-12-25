@@ -27,6 +27,7 @@ test("an employee creates a product", async () => {
     sku: "NAIL-50",
     unit: "kg",
     stock: 0,
+    archived: false,
   });
 });
 
@@ -140,6 +141,7 @@ test("an employee opens one product", async () => {
     sku: "NAIL",
     unit: "kg",
     stock: 0,
+    archived: false,
   });
 });
 
@@ -214,6 +216,7 @@ test("the list is in Ukrainian alphabetical order, ignoring case, then by id", a
     sku: "SKU-5",
     unit: "pcs",
     stock: 0,
+    archived: false,
   });
   expect(response.body.items.map(({ name }: { name: string }) => name)).toEqual(
     [
