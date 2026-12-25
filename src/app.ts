@@ -4,6 +4,7 @@ import { requireEmployee } from "./auth/require-employee.js";
 import type { Database } from "./db/database.js";
 import { errorHandler, notFoundHandler } from "./errors/error-handlers.js";
 import { createHealthRouter } from "./health/health.router.js";
+import { createProductsRouter } from "./inventory/products.router.js";
 
 export interface AppOptions {
   /** Whether browsers send the session cookie only over HTTPS. */
@@ -19,6 +20,7 @@ export function createApp(db: Database, { cookieSecure }: AppOptions): Express {
 
   app.use(requireEmployee(db));
   app.use(createAuthRouter(db, cookieSecure));
+  app.use(createProductsRouter(db));
   app.use(notFoundHandler);
   app.use(errorHandler);
 

@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory management API for a small shop. For now it has employee login and a health check, but no inventory endpoints.
+Inventory management API for a small shop. It has employee login and a product catalogue.
 
 Stack: TypeScript, Express, Drizzle ORM, SQLite.
 
@@ -115,6 +115,27 @@ Every route requires a session, except `GET /health` and `POST /auth/login`. Wit
 
 In `src/app.ts`, mount new routers after `requireEmployee`. Their handlers get the employee who made the request from `currentEmployee(res)`.
 
+## Products
+
+Every employee can use all product endpoints.
+
+| Endpoint              | Request                      | Success          |
+| --------------------- | ---------------------------- | ---------------- |
+| `POST /products`      | `{ name, sku, unit }`        | 201, product     |
+| `GET /products`       | none                         | 200, `{ items }` |
+| `GET /products/:id`   | none                         | 200, product     |
+| `PATCH /products/:id` | any of `{ name, sku, unit }` | 200, product     |
+
+A product is `{ id, name, sku, unit }`.
+
+- The name has 1 to 200 characters. Two products can share a name.
+- The SKU has 1 to 64 characters: Latin letters, digits, `.`, `_`, `-` and `/`. It is stored in upper case, and no two products can have the same one.
+- The unit is `pcs`, `kg`, `l` or `m`.
+- Spaces around the name and the SKU are removed.
+- An update contains at least one of the three fields. It applies completely or not at all.
+
+The list contains all products, without pages. It is sorted by name in Ukrainian alphabetical order, ignoring case. Equal names are sorted by id.
+
 ## Structure
 
 Code is grouped by feature. `src/app.ts` builds the Express app from a database and the cookie setting, and `src/server.ts` reads the configuration and starts it.
@@ -133,13 +154,14 @@ Errors have one format:
 { "error": { "code": "NOT_FOUND", "message": "Route not found" } }
 ```
 
-| Status | Code                  | When                                          |
-| ------ | --------------------- | --------------------------------------------- |
-| 400    | `INVALID_REQUEST`     | The body cannot be read or fields are missing |
-| 401    | `UNAUTHENTICATED`     | There is no session, or it expired or ended   |
-| 401    | `INVALID_CREDENTIALS` | Login failed, whatever the reason             |
-| 404    | `NOT_FOUND`           | The route does not exist                      |
-| 429    | `TOO_MANY_ATTEMPTS`   | Login for this username is blocked for now    |
-| 500    | `INTERNAL_ERROR`      | Unexpected error                              |
+| Status | Code                  | When                                                          |
+| ------ | --------------------- | ------------------------------------------------------------- |
+| 400    | `INVALID_REQUEST`     | The body cannot be read, or a field is missing or invalid     |
+| 401    | `UNAUTHENTICATED`     | There is no session, or it expired or ended                   |
+| 401    | `INVALID_CREDENTIALS` | Login failed, whatever the reason                             |
+| 404    | `NOT_FOUND`           | The route or the product does not exist, or the id is invalid |
+| 409    | `SKU_TAKEN`           | Another product has this SKU                                  |
+| 429    | `TOO_MANY_ATTEMPTS`   | Login for this username is blocked for now                    |
+| 500    | `INTERNAL_ERROR`      | Unexpected error                                              |
 
 `GET /health` is the exception: it responds with status 503 and `{"status":"error"}` when the database is unavailable.

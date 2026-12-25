@@ -3,35 +3,23 @@ import request from "supertest";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { createApp } from "../app.js";
 import { openDatabase } from "../db/database.js";
-import { manageEmployees } from "../employees/manage-employees.js";
+import {
+  createEmployee,
+  logIn,
+  sessionOf,
+  setCookieOf,
+} from "./auth.test-helper.js";
 
 // Real implementations, but calls to `scrypt` can be counted.
 vi.mock("node:crypto", { spy: true });
 
-const PASSWORD = "correct horse battery";
-
 async function setUp({ cookieSecure = true } = {}) {
   const { db } = openDatabase(":memory:");
-  await manageEmployees(db, ["create", "olena"], async () => PASSWORD);
+  await createEmployee(db);
   return createApp(db, { cookieSecure });
 }
 
 type App = Awaited<ReturnType<typeof setUp>>;
-
-function logIn(app: App, username = "olena", password = PASSWORD) {
-  return request(app).post("/auth/login").send({ username, password });
-}
-
-function setCookieOf(response: request.Response): string {
-  const [cookie, ...others] = response.get("Set-Cookie") ?? [];
-  expect(others).toEqual([]);
-  return cookie ?? "";
-}
-
-/** The `name=value` part, which a browser sends back. */
-function sessionOf(response: request.Response): string {
-  return setCookieOf(response).split(";")[0] ?? "";
-}
 
 function getMe(app: App, session: string) {
   return request(app).get("/auth/me").set("Cookie", session);
@@ -181,8 +169,8 @@ test("a successful login deletes only expired sessions", async () => {
     vi.useRealTimers();
   });
   const { db } = openDatabase(":memory:");
-  await manageEmployees(db, ["create", "olena"], async () => PASSWORD);
-  await manageEmployees(db, ["create", "taras"], async () => PASSWORD);
+  await createEmployee(db, "olena");
+  await createEmployee(db, "taras");
   const app = createApp(db, { cookieSecure: true });
   const expired = sessionOf(await logIn(app, "olena"));
   vi.setSystemTime(new Date("2026-01-01T08:00:00.001Z"));

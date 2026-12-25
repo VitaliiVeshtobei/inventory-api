@@ -26,8 +26,17 @@ function isBodyError(error: unknown): boolean {
   );
 }
 
+/** Whether the router could not decode a path parameter, such as `%ZZ`. */
+function isPathError(error: unknown): boolean {
+  return error instanceof URIError && "status" in error && error.status === 400;
+}
+
 // Express recognizes error handlers by their four parameters.
-export const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
+export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
+  if (isPathError(error) && !res.headersSent) {
+    notFoundHandler(req, res, next);
+    return;
+  }
   if (isBodyError(error) && !res.headersSent) {
     sendError(res, 400, "INVALID_REQUEST", "The body could not be read");
     return;
