@@ -6,7 +6,7 @@ Spec: `.scratch/inventory/spec.md`
 
 **Blocked by:** 02 (Receipts, issues and stock)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `GET /products/:id/movements` responds with `{ items, nextBefore }`. The movements have the same format as in the response to a receipt or an issue.
 - [ ] Movements are sorted by id, newest first, and only those of this product are included.

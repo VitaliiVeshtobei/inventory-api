@@ -6,7 +6,7 @@ Spec: `.scratch/inventory/spec.md`
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Creating an employee and logging in is a shared test helper, used by the authentication tests and the new ones. The behavior the authentication tests check does not change.
 - [ ] `POST /products` creates a product and responds 201 with `{ id, name, sku, unit }`.

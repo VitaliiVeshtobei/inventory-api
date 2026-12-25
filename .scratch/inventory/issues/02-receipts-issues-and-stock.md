@@ -6,7 +6,7 @@ Spec: `.scratch/inventory/spec.md`. See also ADR-0002.
 
 **Blocked by:** 01 (Product catalogue)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `POST /products/:id/receipts` and `POST /products/:id/issues` accept `{ quantity, comment? }` and respond 201 with `{ id, type, quantity, comment, createdAt, employee: { id, username } }`.
 - [ ] The author comes from the session. An `employee` in the body does not change it. The server sets the time, in ISO 8601 and UTC.

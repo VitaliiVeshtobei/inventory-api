@@ -6,7 +6,7 @@ Spec: `.scratch/inventory/spec.md`
 
 **Blocked by:** 02 (Receipts, issues and stock), 03 (Movement history)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `POST /products/:id/archive` and `POST /products/:id/unarchive` respond 200 with the product. Repeating either one succeeds without a change, and a repeated archive keeps the original archiving time.
 - [ ] Every response with a product has `archived`, a boolean.
