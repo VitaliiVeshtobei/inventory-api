@@ -1,8 +1,12 @@
+import { scrypt } from "node:crypto";
 import request from "supertest";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { createApp } from "../app.js";
 import { openDatabase } from "../db/database.js";
 import { manageEmployees } from "../employees/manage-employees.js";
+
+// Real implementations, but calls to `scrypt` can be counted.
+vi.mock("node:crypto", { spy: true });
 
 const PASSWORD = "correct horse battery";
 
@@ -266,3 +270,147 @@ test.each([
     error: { code: "INVALID_REQUEST", message: expect.any(String) },
   });
 });
+
+/** Fails to log in this many times in a row and returns the last response. */
+async function failLogins(app: App, count: number, username = "olena") {
+  let response = await logIn(app, username, "wrong horse battery");
+  for (let i = 1; i < count; i++) {
+    expect(response.status).toBe(401);
+    response = await logIn(app, username, "wrong horse battery");
+  }
+  expect(response.status).toBe(401);
+  return response;
+}
+
+test("login is blocked after 10 consecutive failures", async () => {
+  const app = await setUp();
+
+  const tenth = await failLogins(app, 10);
+  const eleventh = await logIn(app, "olena", "wrong horse battery");
+
+  expect(tenth.body.error.code).toBe("INVALID_CREDENTIALS");
+  expect(eleventh.status).toBe(429);
+  expect(eleventh.body).toEqual({
+    error: { code: "TOO_MANY_ATTEMPTS", message: expect.any(String) },
+  });
+  expect(eleventh.get("Retry-After")).toMatch(/^(900|89\d)$/);
+});
+
+test("a successful login resets the count of failures", async () => {
+  const app = await setUp();
+
+  await failLogins(app, 9);
+  const success = await logIn(app);
+  await failLogins(app, 9);
+  const afterReset = await logIn(app);
+
+  expect(success.status).toBe(200);
+  expect(afterReset.status).toBe(200);
+}, 20_000);
+
+test("the block ends after 15 minutes, and attempts do not extend it", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-01-01T08:00:00Z") });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const app = await setUp();
+  await failLogins(app, 9);
+  vi.setSystemTime(new Date("2026-01-01T08:10:00Z"));
+  await failLogins(app, 1);
+
+  const atStart = await logIn(app);
+  vi.setSystemTime(new Date("2026-01-01T08:24:59.500Z"));
+  const atEnd = await logIn(app);
+  vi.setSystemTime(new Date("2026-01-01T08:25:00Z"));
+  const after = await logIn(app);
+
+  expect(atStart.status).toBe(429);
+  expect(atStart.get("Retry-After")).toBe("900");
+  expect(atEnd.status).toBe(429);
+  expect(atEnd.get("Retry-After")).toBe("1");
+  expect(after.status).toBe(200);
+}, 20_000);
+
+test("failures are forgotten 15 minutes after the last one", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-01-01T08:00:00Z") });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const app = await setUp();
+  await failLogins(app, 8);
+  vi.setSystemTime(new Date("2026-01-01T08:14:59Z"));
+  await failLogins(app, 1);
+
+  // The ninth failure is the last one, so the count is forgotten at 08:29:59.
+  vi.setSystemTime(new Date("2026-01-01T08:29:59Z"));
+  await failLogins(app, 9);
+  const response = await logIn(app);
+
+  expect(response.status).toBe(200);
+}, 20_000);
+
+test("a login attempt drops the expired failures of other usernames", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-01-01T08:00:00Z") });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const app = await setUp();
+  await failLogins(app, 10);
+
+  vi.setSystemTime(new Date("2026-01-01T08:15:00Z"));
+  await failLogins(app, 1, "taras");
+
+  // With the clock turned back, the block works again unless it is dropped.
+  vi.setSystemTime(new Date("2026-01-01T08:14:00Z"));
+  expect((await logIn(app)).status).toBe(200);
+}, 20_000);
+
+test("the correct password is blocked too, and no hash is computed", async () => {
+  const app = await setUp();
+  await failLogins(app, 10);
+  const hashesBefore = vi.mocked(scrypt).mock.calls.length;
+
+  const response = await logIn(app);
+
+  expect(response.status).toBe(429);
+  expect(response.get("Set-Cookie")).toBeUndefined();
+  expect(hashesBefore).toBeGreaterThanOrEqual(10);
+  expect(vi.mocked(scrypt).mock.calls.length).toBe(hashesBefore);
+}, 20_000);
+
+test("parallel attempts cannot get past the block", async () => {
+  const app = await setUp();
+
+  const responses = await Promise.all(
+    Array.from({ length: 15 }, () =>
+      logIn(app, "olena", "wrong horse battery"),
+    ),
+  );
+
+  const statuses = responses.map(({ status }) => status);
+  expect(statuses.filter((status) => status === 401)).toHaveLength(10);
+  expect(statuses.filter((status) => status === 429)).toHaveLength(5);
+}, 20_000);
+
+test("an unknown username is blocked whatever its case, and others are not", async () => {
+  const app = await setUp();
+  await failLogins(app, 5, "taras");
+  await failLogins(app, 5, "TARAS");
+
+  const blocked = await logIn(app, "Taras");
+  const other = await logIn(app, "olena");
+
+  expect(blocked.status).toBe(429);
+  expect(blocked.body.error.code).toBe("TOO_MANY_ATTEMPTS");
+  expect(blocked.get("Retry-After")).toMatch(/^(900|89\d)$/);
+  expect(other.status).toBe(200);
+}, 20_000);
+
+test("existing sessions keep working while login is blocked", async () => {
+  const app = await setUp();
+  const session = sessionOf(await logIn(app));
+  await failLogins(app, 10);
+
+  expect((await logIn(app)).status).toBe(429);
+  expect((await getMe(app, session)).status).toBe(200);
+}, 20_000);

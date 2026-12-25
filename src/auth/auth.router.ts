@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Database } from "../db/database.js";
 import { employees } from "../db/schema.js";
 import { sendError } from "../errors/error-handlers.js";
+import { LoginLimit } from "./login-limit.js";
 import { unmatchableHash, verifyPassword } from "./password.js";
 import { currentEmployee, currentSessionToken } from "./require-employee.js";
 import { clearSessionCookie, setSessionCookie } from "./session-cookie.js";
@@ -55,6 +56,7 @@ function startSessionIfCurrent(
 /** Login is open: mount it before `requireEmployee`. */
 export function createLoginRouter(db: Database, cookieSecure: boolean): Router {
   const router = Router();
+  const loginLimit = new LoginLimit();
 
   router.post("/auth/login", express.json(), async (req, res) => {
     const body = loginSchema.safeParse(req.body);
@@ -68,11 +70,24 @@ export function createLoginRouter(db: Database, cookieSecure: boolean): Router {
       return;
     }
 
-    const { username, password } = body.data;
+    const { password } = body.data;
+    const username = body.data.username.toLowerCase();
+    const retryAfterSeconds = loginLimit.startAttempt(username);
+    if (retryAfterSeconds !== undefined) {
+      res.set("Retry-After", String(retryAfterSeconds));
+      sendError(
+        res,
+        429,
+        "TOO_MANY_ATTEMPTS",
+        "Too many failed logins, try again later",
+      );
+      return;
+    }
+
     const employee = db
       .select()
       .from(employees)
-      .where(eq(employees.username, username.toLowerCase()))
+      .where(eq(employees.username, username))
       .get();
     // Computes a hash for an unknown username and a deactivated employee too, so
     // that the response time does not reveal why login failed.
@@ -87,6 +102,7 @@ export function createLoginRouter(db: Database, cookieSecure: boolean): Router {
       return;
     }
 
+    loginLimit.reset(username);
     setSessionCookie(res, token, cookieSecure);
     res.json({ id: employee.id, username: employee.username });
   });

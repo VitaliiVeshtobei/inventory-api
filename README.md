@@ -99,6 +99,16 @@ Logout ends only the current session, and it takes effect immediately. The emplo
 
 Every successful login deletes all expired sessions from the database.
 
+### Limit on password guessing
+
+After 10 consecutive failed logins for a username, login for it is blocked for 15 minutes. It then responds 429 `TOO_MANY_ATTEMPTS`, even to the correct password. The `Retry-After` header says in how many seconds to retry. Attempts during the block do not extend it.
+
+- A successful login resets the count. The count is also forgotten 15 minutes after the last failure.
+- Usernames that do not exist are blocked in the same way. A block does not affect other usernames.
+- Employees who are already logged in continue to work.
+- The counts live in the memory of the server process, so a restart clears them and ends all blocks.
+- A password reset does not end a block. Wait until it ends, or restart the server.
+
 ### Access by default
 
 Every route requires a session, except `GET /health` and `POST /auth/login`. Without one, any other route responds 401, even if it does not exist.
@@ -129,6 +139,7 @@ Errors have one format:
 | 401    | `UNAUTHENTICATED`     | There is no session, or it expired or ended   |
 | 401    | `INVALID_CREDENTIALS` | Login failed, whatever the reason             |
 | 404    | `NOT_FOUND`           | The route does not exist                      |
+| 429    | `TOO_MANY_ATTEMPTS`   | Login for this username is blocked for now    |
 | 500    | `INTERNAL_ERROR`      | Unexpected error                              |
 
 `GET /health` is the exception: it responds with status 503 and `{"status":"error"}` when the database is unavailable.
