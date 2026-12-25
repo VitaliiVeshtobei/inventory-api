@@ -1,9 +1,11 @@
 import { and, eq, ne } from "drizzle-orm";
 import express, { type Response, Router } from "express";
 import { z } from "zod";
-import type { Database } from "../db/database.js";
-import { products, UNITS } from "../db/schema.js";
+import type { Database, Transaction } from "../db/database.js";
+import { movements, products, UNITS } from "../db/schema.js";
 import { sendError } from "../errors/error-handlers.js";
+import { fromThousandths } from "./quantity.js";
+import { hasMovements, stockSum } from "./stock.js";
 
 const productSchema = z.object({
   name: z
@@ -32,18 +34,28 @@ const productColumns = {
   name: products.name,
   sku: products.sku,
   unit: products.unit,
+  stock: stockSum().mapWith(fromThousandths),
 };
+
+/** Selects products as they appear in a response, with or without movements. */
+function selectProducts(db: Database | Transaction) {
+  return db
+    .select(productColumns)
+    .from(products)
+    .leftJoin(movements, eq(movements.productId, products.id))
+    .groupBy(products.id);
+}
 
 // SQLite's own order misplaces Ukrainian letters such as "і" and "є".
 const byName = new Intl.Collator("uk", { sensitivity: "accent" });
 
 /** Returns undefined if the path parameter is not a valid id. */
-function parseId(param: string): number | undefined {
+export function parseId(param: string): number | undefined {
   const id = /^[1-9]\d*$/.test(param) ? Number(param) : undefined;
   return Number.isSafeInteger(id) ? id : undefined;
 }
 
-function sendProductNotFound(res: Response): void {
+export function sendProductNotFound(res: Response): void {
   sendError(res, 404, "NOT_FOUND", "Product not found");
 }
 
@@ -52,24 +64,25 @@ function sendSkuTaken(res: Response): void {
 }
 
 /**
- * Returns the updated product, undefined if it does not exist, or "SKU_TAKEN"
- * if another product has the SKU.
+ * Returns the updated product, undefined if it does not exist, "SKU_TAKEN" if
+ * another product has the SKU, or "UNIT_LOCKED" if the unit would change after
+ * a movement.
  */
 function updateProduct(
   db: Database,
   id: number,
   update: z.infer<typeof productUpdateSchema>,
 ) {
-  // The write lock keeps another process from taking the SKU between the check
-  // and the update.
+  // The write lock keeps another process from taking the SKU or recording a
+  // movement between the checks and the update.
   return db.transaction(
     (tx) => {
-      const isKnown = tx
-        .select({ id: products.id })
+      const current = tx
+        .select({ unit: products.unit })
         .from(products)
         .where(eq(products.id, id))
         .get();
-      if (!isKnown) {
+      if (!current) {
         return undefined;
       }
       const isSkuTaken =
@@ -82,12 +95,13 @@ function updateProduct(
       if (isSkuTaken) {
         return "SKU_TAKEN";
       }
-      return tx
-        .update(products)
-        .set(update)
-        .where(eq(products.id, id))
-        .returning(productColumns)
-        .get();
+      const isUnitChanged =
+        update.unit !== undefined && update.unit !== current.unit;
+      if (isUnitChanged && hasMovements(tx, id)) {
+        return "UNIT_LOCKED";
+      }
+      tx.update(products).set(update).where(eq(products.id, id)).run();
+      return selectProducts(tx).where(eq(products.id, id)).get();
     },
     { behavior: "immediate" },
   );
@@ -104,21 +118,22 @@ export function createProductsRouter(db: Database): Router {
       return;
     }
 
-    const product = db
+    const created = db
       .insert(products)
       .values({ ...body.data, createdAt: new Date() })
       .onConflictDoNothing({ target: products.sku })
-      .returning(productColumns)
+      .returning({ id: products.id })
       .get();
-    if (!product) {
+    if (!created) {
       sendSkuTaken(res);
       return;
     }
+    const product = selectProducts(db).where(eq(products.id, created.id)).get();
     res.status(201).json(product);
   });
 
   router.get("/products", (_req, res) => {
-    const items = db.select(productColumns).from(products).all();
+    const items = selectProducts(db).all();
     items.sort((a, b) => byName.compare(a.name, b.name) || a.id - b.id);
     res.json({ items });
   });
@@ -128,11 +143,7 @@ export function createProductsRouter(db: Database): Router {
     const product =
       id === undefined
         ? undefined
-        : db
-            .select(productColumns)
-            .from(products)
-            .where(eq(products.id, id))
-            .get();
+        : selectProducts(db).where(eq(products.id, id)).get();
     if (!product) {
       sendProductNotFound(res);
       return;
@@ -164,6 +175,15 @@ export function createProductsRouter(db: Database): Router {
     }
     if (product === "SKU_TAKEN") {
       sendSkuTaken(res);
+      return;
+    }
+    if (product === "UNIT_LOCKED") {
+      sendError(
+        res,
+        409,
+        "UNIT_LOCKED",
+        "The unit cannot change after the first movement",
+      );
       return;
     }
     res.json(product);

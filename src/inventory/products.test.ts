@@ -26,6 +26,7 @@ test("an employee creates a product", async () => {
     name: "Цвях 50 мм",
     sku: "NAIL-50",
     unit: "kg",
+    stock: 0,
   });
 });
 
@@ -138,6 +139,7 @@ test("an employee opens one product", async () => {
     name: "Цвях",
     sku: "NAIL",
     unit: "kg",
+    stock: 0,
   });
 });
 
@@ -211,6 +213,7 @@ test("the list is in Ukrainian alphabetical order, ignoring case, then by id", a
     name: "Гак",
     sku: "SKU-5",
     unit: "pcs",
+    stock: 0,
   });
   expect(response.body.items.map(({ name }: { name: string }) => name)).toEqual(
     [

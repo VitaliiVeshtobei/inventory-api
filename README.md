@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory management API for a small shop. It has employee login and a product catalogue.
+Inventory management API for a small shop. It has employee login, a product catalogue, and receipts and issues that make up the stock.
 
 Stack: TypeScript, Express, Drizzle ORM, SQLite.
 
@@ -126,15 +126,36 @@ Every employee can use all product endpoints.
 | `GET /products/:id`   | none                         | 200, product     |
 | `PATCH /products/:id` | any of `{ name, sku, unit }` | 200, product     |
 
-A product is `{ id, name, sku, unit }`.
+A product is `{ id, name, sku, unit, stock }`. A new product has zero stock.
 
 - The name has 1 to 200 characters. Two products can share a name.
 - The SKU has 1 to 64 characters: Latin letters, digits, `.`, `_`, `-` and `/`. It is stored in upper case, and no two products can have the same one.
-- The unit is `pcs`, `kg`, `l` or `m`.
+- The unit is `pcs`, `kg`, `l` or `m`. It is locked after the first movement: a change then responds 409 `UNIT_LOCKED`. Sending the current unit is not a change.
 - Spaces around the name and the SKU are removed.
 - An update contains at least one of the three fields. It applies completely or not at all.
 
-The list contains all products, without pages. It is sorted by name in Ukrainian alphabetical order, ignoring case. Equal names are sorted by id.
+The list contains all products, also those with zero stock, without pages. It is sorted by name in Ukrainian alphabetical order, ignoring case. Equal names are sorted by id.
+
+## Receipts, issues and stock
+
+A receipt brings a product into the warehouse. An issue takes it out, whatever the reason. Both are movements, and every employee can record them.
+
+| Endpoint                      | Request                  | Success       |
+| ----------------------------- | ------------------------ | ------------- |
+| `POST /products/:id/receipts` | `{ quantity, comment? }` | 201, movement |
+| `POST /products/:id/issues`   | `{ quantity, comment? }` | 201, movement |
+
+A movement is `{ id, type, quantity, comment, createdAt, employee: { id, username } }`, where `type` is `receipt` or `issue`.
+
+- The quantity is a JSON number in the unit of the product, greater than 0 and at most 1,000,000. It is whole for `pcs` and has up to 3 decimal places for `kg`, `l` and `m`.
+- The comment is optional and has at most 500 characters. Spaces around it are removed. An empty or missing comment is `null` in the response.
+- The server sets the time, in ISO 8601 and UTC. The author is the logged-in employee, whatever the request contains.
+
+The stock of a product is the sum of its receipts minus the sum of its issues. It is never negative: an issue larger than the stock responds 409 `INSUFFICIENT_STOCK`, and the message states the stock.
+
+Movements cannot be changed or deleted. To correct a mistake, record an opposite movement: an issue for a receipt that was too large, or a receipt for an issue that was too large. A comment can explain the correction.
+
+To enter the opening stock, record an ordinary receipt for each product.
 
 ## Structure
 
@@ -161,6 +182,8 @@ Errors have one format:
 | 401    | `INVALID_CREDENTIALS` | Login failed, whatever the reason                             |
 | 404    | `NOT_FOUND`           | The route or the product does not exist, or the id is invalid |
 | 409    | `SKU_TAKEN`           | Another product has this SKU                                  |
+| 409    | `INSUFFICIENT_STOCK`  | The issue is larger than the stock                            |
+| 409    | `UNIT_LOCKED`         | Changing the unit of a product that has movements             |
 | 429    | `TOO_MANY_ATTEMPTS`   | Login for this username is blocked for now                    |
 | 500    | `INTERNAL_ERROR`      | Unexpected error                                              |
 
