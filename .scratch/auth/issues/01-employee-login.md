@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] The create command adds an employee, and works both in development and from the compiled build
 - [ ] The command asks for the password without displaying it, and does not accept it as an argument
